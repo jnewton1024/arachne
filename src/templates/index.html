@@ -1,0 +1,131 @@
+<!doctype html>
+<html>
+
+<head>
+  <meta charset="utf-8">
+  <title>Arachne Findings</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 20px;
+    }
+
+    .finding {
+      border: 1px solid #ccc;
+      padding: 12px;
+      margin-bottom: 12px;
+      border-radius: 6px;
+    }
+
+    .url {
+      font-weight: bold;
+      margin-bottom: 6px;
+      word-break: break-all;
+    }
+
+    pre {
+      background: #f5f5f5;
+      padding: 10px;
+      white-space: pre-wrap;
+    }
+
+    textarea {
+      width: 100%;
+      height: 60px;
+    }
+  </style>
+</head>
+
+<body>
+  <h1>Arachne Findings</h1>
+  <button id="reset">Reset All Data</button>
+
+  <button id="clear">Clear All Findings</button>
+  <div id="findings"></div>
+
+  <script>
+    async function loadFindings() {
+      const res = await fetch('/api/findings');
+      const findings = await res.json();
+      const root = document.getElementById('findings');
+      root.innerHTML = '';
+
+      for (const f of findings) {
+        const div = document.createElement('div');
+        div.className = 'finding';
+        div.innerHTML = `
+          <div class="url">${escapeHtml(f.url)}</div>
+          <div><b>Type:</b> ${escapeHtml(f.finding_type)}</div>
+          <div><b>Source:</b> ${escapeHtml(f.source)}</div>
+          <div><b>Status:</b>
+            <select class="status" data-id="${f.id}">
+              ${option('new', f.status)}
+              ${option('investigated', f.status)}
+              ${option('confirmed', f.status)}
+              ${option('denied', f.status)}
+            </select>
+          </div>
+          <div>
+            <label><input type="checkbox" class="investigated" data-id="${f.id}" ${f.investigated ? 'checked' : ''}> investigated</label>
+          </div>
+          <pre>${escapeHtml(f.content)}</pre>
+          <textarea class="notes" data-id="${f.id}">${escapeHtml(f.notes || '')}</textarea>
+          <button class="save" data-id="${f.id}">Save</button>
+        `;
+        root.appendChild(div);
+      }
+
+      document.querySelectorAll('.save').forEach(btn => {
+        btn.onclick = async () => {
+          const id = btn.dataset.id;
+          const status = document.querySelector(`.status[data-id="${id}"]`).value;
+          const investigated = document.querySelector(`.investigated[data-id="${id}"]`).checked;
+          const notes = document.querySelector(`.notes[data-id="${id}"]`).value;
+
+          await fetch(`/api/findings/${id}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ status, investigated, notes })
+          });
+
+          await loadFindings();
+        };
+      });
+    }
+
+    function option(value, current) {
+      return `<option value="${value}" ${value === current ? 'selected' : ''}>${value}</option>`;
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'
+      }[m]));
+    }
+
+    document.getElementById('clear').onclick = async () => {
+      if (!confirm("Delete ALL findings? This cannot be undone.")) return;
+
+      await fetch('/api/findings', {
+        method: 'DELETE'
+      });
+
+      await loadFindings();
+    };
+
+    document.getElementById('reset').onclick = async () => {
+      if (!confirm("Reset EVERYTHING (findings + discoveries)?")) return;
+
+      await fetch('/api/reset', {
+        method: 'DELETE'
+      });
+
+      await loadFindings();
+    };
+
+    loadFindings();
+    setInterval(loadFindings, 3000);
+  </script>
+</body>
+
+</html>
